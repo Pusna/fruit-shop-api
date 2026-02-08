@@ -49,18 +49,12 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: AsyncSession
 
 @app.post("/register", response_model=schemas.UserResponse)
 async def register(user_data: schemas.UserCreate, db: AsyncSession = Depends(database.get_db)):
-    # Мы переименовали аргумент функции в user_data (с маленькой буквы)
-
-    # 1. Проверяем, есть ли такой email в базе
-    # Важно: тут мы сравниваем models.User.email (база) с user_data.email (то что прислал юзер)
     result = await db.execute(select(models.User).where(models.User.email == user_data.email))
     if result.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Email already registered")
 
-    # 2. Хэшируем пароль из user_data
     hashed_password = security.hash_password(user_data.password)
 
-    # 3. Создаем нового пользователя для базы
     new_user = models.User(email=user_data.email, hashed_password=hashed_password)
 
     db.add(new_user)
