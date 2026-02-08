@@ -1,0 +1,112 @@
+version: '3.8'
+
+services:
+  # --- 1. Database Service ---
+  postgres_db:
+    image: postgres:15-alpine
+    container_name: fruit_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker_postgres_init:/docker-entrypoint-initdb.d
+    ports:
+      - "5432:5432"
+    networks:
+      - fruit_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- 2. Message Broker ---
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: fruit_rabbitmq
+    restart: always
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - fruit_network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # --- 3. Auth Service ---
+  auth_service:
+    build: ./auth_service
+    container_name: fruit_auth
+    restart: always
+    ports:
+      - "8001:8000"
+    env_file:
+      - .env
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+    networks:
+      - fruit_network
+
+  # --- 4. Inventory Service ---
+  inventory_service:
+    build: ./inventory_service
+    container_name: fruit_inventory
+    restart: always
+    ports:
+      - "8002:8000"
+    env_file:
+      - .env
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+    networks:
+      - fruit_network
+
+  # --- 5. Payment Service ---
+  payment_service:
+    build: ./payment_service
+    container_name: fruit_payment
+    restart: always
+    ports:
+      - "8003:8000"
+    env_file:
+      - .env
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - fruit_network
+
+  # --- 6. Notification Service ---
+  notification_service:
+    build: ./notification_service
+    container_name: fruit_notification
+    restart: always
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - PYTHONUNBUFFERED=1
+    env_file:
+      - .env
+    networks:
+      - fruit_network
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
+
+networks:
+  fruit_network:
+    driver: bridge

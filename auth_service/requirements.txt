@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+asyncpg
+pydantic-settings
+passlib[bcrypt]
+email-validator
+python-jose[cryptography]
+python-multipart
+bcrypt==3.2.2
